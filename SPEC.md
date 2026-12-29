@@ -240,7 +240,7 @@ The check mark is part of the text **WHY** menu entries of this kind cannot show
 
 | Command | Effect |
 |---|---|
-| (none) | asks `Install Wind-Ios?...` (OK/Cancel, title `Wind-Ios`), OK installs |
+| (none) | asks `Install Wind-Ios?...` (OK/Cancel, title `Wind-Ios`), OK installs and opens the settings |
 | `install` | installs without asking |
 | `uninstall` | asks, then uninstalls |
 | `shared-icons-on`, `shared-icons-off` | the elevated part, run by the program itself with verb `runas`; neither mutex nor pipe |
@@ -368,7 +368,7 @@ While Explorer is being restarted by us `quit` waits until it is back, **WHY** n
 
 1. `StopResident`.
 2. Create `<Install>`. `update` = the exe is already there.
-3. Unless running from the installed path itself (compare ignoring case), copy this exe beside it (`IosFolders.new`) and rename that over it, **WHY** a full disk must not leave half a program. On an IO error (it is still in use) up to 15 tries, 200 ms apart. Then the message `The program could not be replaced: <reason>` (title `Wind-Ios`, error icon); if it was an update, start the installed exe with `watch` (**WHY** the former version goes on working); stop.
+3. Unless running from the installed path itself (compare ignoring case), copy this exe beside it (`IosFolders.new`) and rename that over it, **WHY** a full disk must not leave half a program. On an IO error (it is still in use) up to 15 tries, 200 ms apart. Then the message `The program could not be replaced: <reason>` (title `Wind-Ios`, error icon); if it was an update, start the installed exe with `watch` (**WHY** the former version goes on working); stop. Only the contents are copied: the mark of a download would stay on the installed program, and Windows would ask whenever a folder is opened.
 4. Write the registry of 4.1. Autostart only on a first install (**WHY** an update keeps what the user has chosen).
 5. Create the Start menu link `Wind-Ios.lnk` with argument `app`.
 6. `SHChangeNotify(SHCNE_ASSOCCHANGED)`.

@@ -51,7 +51,20 @@ One file of about two megabytes, written in Rust. It needs no .NET or other libr
 
 ## Install
 
-You need Windows 11. To build it you need a recent [Rust](https://rustup.rs) (tested with 1.101, MSVC toolchain) and the Visual Studio Build Tools with “Desktop development with C++”.
+1. Download [**Wind-Ios-Setup.exe**](https://github.com/killua-krytoi/Wind-Ios/releases/latest/download/Wind-Ios-Setup.exe) from the [latest release](https://github.com/killua-krytoi/Wind-Ios/releases/latest). You need Windows 11 on a 64-bit PC.
+2. Run it and confirm. The program goes into your user profile, without administrator rights, and the settings open.
+
+The setup file is not signed, so Windows may show “Windows protected your PC”. Compare its SHA-256 with the one in the release notes, then choose “More info” → “Run anyway”, or build it yourself.
+
+To update, run the setup file of a newer release. Your folders and settings stay.
+
+To open the settings later, use Start → **Wind-Ios**, or right-click the desktop → “Show more options” → “Wind-Ios settings”.
+
+To uninstall, go to Settings → Apps → **Wind-Ios**. Your folders and files stay, and your former icons, arrows and layout come back. The arrows appear the next time Explorer starts.
+
+### Build it yourself
+
+You need a recent [Rust](https://rustup.rs) (tested with 1.101, MSVC toolchain) and the Visual Studio Build Tools with “Desktop development with C++”.
 
 ```powershell
 git clone https://github.com/killua-krytoi/Wind-Ios.git
@@ -60,11 +73,7 @@ cargo build --release
 .\target\release\IosFolders.exe
 ```
 
-Build from the project folder: the settings in `.cargo\config.toml` only apply there.
-
-The program asks before it installs itself into your user profile. To open the settings, use Start → **Wind-Ios**, or right-click the desktop → “Show more options” → “Wind-Ios settings”.
-
-To uninstall, go to Settings → Apps → **Wind-Ios**. Your folders and files stay, and your former icons, arrows and layout come back. The arrows appear the next time Explorer starts.
+This file is the setup file, too. Build from the project folder: the settings in `.cargo\config.toml` only apply there.
 
 ## What it changes in the system
 

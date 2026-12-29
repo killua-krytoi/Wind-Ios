@@ -29,13 +29,17 @@ const MENU: &str = r"Software\Classes\DesktopBackground\Shell\IosFolders";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\IosFolders";
 
-/// Started without a command: asks, then installs.
+/// Started without a command, as the setup file is: asks, installs, and shows the settings, or nobody would see that it has worked.
 pub fn ask_and_install(place: &Place) -> Result<()> {
     const QUESTION: &str = "Install Wind-Ios?\n\nThe desktop menu gets the entry “New iOS folder”, and the program starts with Windows to keep folder icons up to date.";
-    if tell(QUESTION, TITLE, MB_OKCANCEL) { install(place) } else { Ok(()) }
+    if tell(QUESTION, TITLE, MB_OKCANCEL) { install_and(place, "app") } else { Ok(()) }
 }
 
 pub fn install(place: &Place) -> Result<()> {
+    install_and(place, "watch")
+}
+
+fn install_and(place: &Place, command: &str) -> Result<()> {
     stop_resident();
     std::fs::create_dir_all(&place.install)?;
     let exe = place.exe();
@@ -54,7 +58,7 @@ pub fn install(place: &Place) -> Result<()> {
     link.set_arguments("app")?;
     link.save(start_menu_link()?)?;
     tell_shell();
-    start(place, "watch")
+    start(place, command)
 }
 
 /// Copies the program over the installed one, which may be in use for a moment longer. Nothing if it is the installed one itself.
@@ -63,10 +67,11 @@ fn replace(program: &Path, exe: &Path) -> Result<()> {
     if let (Ok(a), Ok(b)) = (program.canonicalize(), exe.canonicalize()) && a == b {
         return Ok(());
     }
+    // Only what is in it, not as a copy: that would keep the mark of a download, and Windows would ask at every folder that is opened.
     // Beside it first: if the disk is full or this process is ended half way, the former one still works.
     let new = exe.with_extension("new");
     let mut tries = 1;
-    while let Err(error) = std::fs::copy(program, &new).and_then(|_| std::fs::rename(&new, exe)) {
+    while let Err(error) = std::fs::read(program).and_then(|bytes| std::fs::write(&new, bytes)).and_then(|_| std::fs::rename(&new, exe)) {
         if tries == 15 {
             _ = std::fs::remove_file(&new);
             return Err(error.into());
@@ -357,12 +362,14 @@ mod tests {
         let folder = TestFolder::new();
         let (new, exe) = (folder.join("new.exe"), folder.join("Installed.exe"));
         std::fs::write(&new, "new").unwrap();
+        std::fs::write(folder.join("new.exe:Zone.Identifier"), "[ZoneTransfer]").unwrap(); // from the internet
         std::fs::write(&exe, "old").unwrap();
         let used = std::fs::OpenOptions::new().read(true).share_mode(1).open(&exe).unwrap();
         let other = std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(500)); drop(used) });
         replace(&new, &exe).unwrap();
         other.join().unwrap();
         assert_eq!(std::fs::read(&exe).unwrap(), b"new");
+        assert!(std::fs::read(folder.join("Installed.exe:Zone.Identifier")).is_err() && std::fs::read(folder.join("new.exe:Zone.Identifier")).is_ok());
 
         // The installed one started by another spelling of its path must not be copied over itself.
         let _used = std::fs::OpenOptions::new().read(true).share_mode(1).open(&exe).unwrap();
