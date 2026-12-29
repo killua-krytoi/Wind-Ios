@@ -2,14 +2,47 @@
 
 Makes the Windows 11 desktop look and feel like the iOS home screen.
 
-- **iOS folders.** Real folders on the desktop with 3×3 mini icons. They open as a glass panel that grows out of the icon. To make one, drop an icon onto another; several selected icons work, too. A folder with one app left turns into that app, and an empty one disappears. Widgets, and new folders that never held two things, stay.
-- **Smooth dragging.** An icon lifts, follows the mouse and lands softly in its cell, in a folder or in a widget. A live wallpaper keeps moving underneath.
-- **Widgets.** A folder can stay open on the desktop. With large icons it lines up with their grid. Hold an app over a full widget and it grows by a row; take the app away and it shrinks again. Icons under the new row move to free cells.
-- **Your own order.** In widgets and open folders an app stays where you drop it, and the others make room.
-- **iOS icons.** Rounded tiles without borders and shortcut arrows: default, dark, Liquid Glass or tinted. The glass gently darkens over bright wallpapers, so logos stay readable.
-- **Opening animation.** The icon grows into a card that turns into the window of the app.
-- **Large icons without names.** The layout is remembered for every screen resolution. It comes back after games that change the resolution, and the former one returns when you turn this off.
-- **Settings app** with a live preview.
+![The same desktop in five looks: default, dark, Liquid Glass and two tinted ones](docs/looks.gif)
+
+## What it does
+
+### iOS folders
+
+Real folders on the desktop with 3×3 mini icons. They open as a glass panel that grows out of the icon. To make one, drop an icon onto another; several selected icons work, too.
+
+![An icon is dropped onto another one and makes a folder, which takes in a third icon and opens](docs/folders.gif)
+
+### Widgets
+
+A folder can stay open on the desktop. With large icons it lines up with their grid. Hold an app over a full widget and it grows by a row; take the app away and it shrinks again. Apps stay where you drop them, the others make room, and icons under the new row move to free cells.
+
+![A widget grows while an app is held over it, takes it in, and is rearranged](docs/widgets.gif)
+
+### Smooth dragging
+
+An icon lifts, follows the mouse and lands softly in its cell. A live wallpaper keeps moving underneath. A folder with one app left turns into that app, and an empty one disappears. Widgets, and new folders that never held two things, stay.
+
+![Icons are moved, and a folder turns into the last app in it](docs/moving.gif)
+
+### Opening animation
+
+The icon grows into a card that turns into the window of the app.
+
+![An icon grows into the window of its app](docs/opening.gif)
+
+### iOS icons and settings
+
+Rounded tiles without borders and shortcut arrows: default, dark, Liquid Glass or tinted. The glass gently darkens over bright wallpapers, so logos stay readable. The settings app shows every look before you apply it.
+
+<img src="docs/settings.gif" width="420" alt="Looks and colors are tried out in the settings app">
+
+### Large icons without names
+
+The layout is remembered for every screen resolution. It comes back after games that change the resolution, and the former one returns when you turn this off.
+
+<sub>The animations are drawn by the program's own code, on a sample wallpaper and with made-up apps.</sub>
+
+## About
 
 One file of about two megabytes, written in Rust. It needs no .NET or other libraries, and uses no CPU while idle.
 
