@@ -1,0 +1,7 @@
+# Without this the exe needs vcruntime140.dll, which is not part of Windows. Cargo looks for this file from the current directory.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# One test at a time: Windows counts graphics objects for the whole process, so tests that look for leaks would see those of others.
+[env]
+RUST_TEST_THREADS = "1"

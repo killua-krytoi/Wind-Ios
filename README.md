@@ -1,0 +1,90 @@
+# Wind-Ios
+
+Makes the Windows 11 desktop look and feel like the iOS home screen.
+
+- **iOS folders.** Real folders on the desktop with 3×3 mini icons. They open as a glass panel that grows out of the icon. To make one, drop an icon onto another; several selected icons work, too. A folder with one app left turns into that app, and an empty one disappears. Widgets, and new folders that never held two things, stay.
+- **Smooth dragging.** An icon lifts, follows the mouse and lands softly in its cell, in a folder or in a widget. A live wallpaper keeps moving underneath.
+- **Widgets.** A folder can stay open on the desktop. With large icons it lines up with their grid. Hold an app over a full widget and it grows by a row; take the app away and it shrinks again. Icons under the new row move to free cells.
+- **Your own order.** In widgets and open folders an app stays where you drop it, and the others make room.
+- **iOS icons.** Rounded tiles without borders and shortcut arrows: default, dark, Liquid Glass or tinted. The glass gently darkens over bright wallpapers, so logos stay readable.
+- **Opening animation.** The icon grows into a card that turns into the window of the app.
+- **Large icons without names.** The layout is remembered for every screen resolution. It comes back after games that change the resolution, and the former one returns when you turn this off.
+- **Settings app** with a live preview.
+
+One file of about two megabytes, written in Rust. It needs no .NET or other libraries, and uses no CPU while idle.
+
+> [!NOTE]
+> Tested on one Windows 11 26H2 PC with a single monitor at 100 % scaling. Several monitors and higher scaling are hardly tested.
+
+## Install
+
+You need Windows 11. To build it you need a recent [Rust](https://rustup.rs) (tested with 1.101, MSVC toolchain) and the Visual Studio Build Tools with “Desktop development with C++”.
+
+```powershell
+git clone https://github.com/killua-krytoi/Wind-Ios.git
+cd Wind-Ios
+cargo build --release
+.\target\release\IosFolders.exe
+```
+
+Build from the project folder: the settings in `.cargo\config.toml` only apply there.
+
+The program asks before it installs itself into your user profile. To open the settings, use Start → **Wind-Ios**, or right-click the desktop → “Show more options” → “Wind-Ios settings”.
+
+To uninstall, go to Settings → Apps → **Wind-Ios**. Your folders and files stay, and your former icons, arrows and layout come back. The arrows appear the next time Explorer starts.
+
+## What it changes in the system
+
+| What | Where | When |
+|---|---|---|
+| Menu entries, autostart, uninstall entry | `HKCU` | on install |
+| The program, its settings, tiles and layouts | `%LOCALAPPDATA%\Programs\IosFolders` | on install and while running |
+| The icon inside `.lnk` shortcuts; the former one is kept | desktop | iOS icons |
+| `.url` shortcuts are replaced by `.lnk` files with the same link, because Explorer sometimes shows a small framed icon for `.url`. The original is kept and restored | desktop | iOS icons |
+| Icons of the recycle bin and of the file types on the desktop | `HKCU` | iOS icons |
+| `desktop.ini` in ordinary folders | desktop | iOS icons |
+| Pictures of the shortcut arrow and the administrator shield, for all users. The administrator prompt itself stays | `HKLM\…\Explorer\Shell Icons` | iOS icons, with administrator rights |
+| Tile pictures of shared shortcuts; you get the right to change only these | `C:\ProgramData\IosFolders` | iOS icons, with administrator rights |
+| Icon size, names and grid | desktop | Large icons |
+
+It makes no network connections and collects no data.
+
+## Known limits
+
+- The icon of a file such as `.zip` is set for the whole file type, so it also changes in Explorer windows.
+- When you uninstall a game, Steam may leave its `.lnk` shortcut behind.
+- A document dropped on a program shortcut opens in that program, as usual in Windows. With Ctrl or Alt, shortcuts behave the same way.
+- Dragging looks as usual in Windows if large icons are off, if Windows animations are off, or with more than 16 icons at once.
+- Windows moves shortcuts of all users into a folder only with administrator rights, and asks for them itself.
+- A live wallpaper stands still under an open folder.
+
+## How it works
+
+Everything is in `src`. `build.rs` adds the icon and the manifest to the program. [SPEC.md](SPEC.md) describes the behaviour in detail, [DESIGN.md](DESIGN.md) the structure and the decisions.
+
+| File | What it does |
+|---|---|
+| `main.rs`, `lib.rs`, `commands.rs` | entry point, modules, commands; a second start hands its command to the first |
+| `app.rs` | the background process: what it hears from Windows and what follows from that |
+| `bulk.rs` | child processes for many icons, and the part with administrator rights |
+| `install.rs` | installing and uninstalling, registry |
+| `folder.rs` | an iOS folder on disk: its icon, order and settings in `desktop.ini` |
+| `panel.rs`, `contents.rs`, `frames.rs`, `menu.rs`, `widget.rs` | open folders and widgets: window, layout, drawing, menu, files |
+| `tile.rs`, `sign.rs`, `style.rs`, `ico.rs` | drawing tiles, analysing the source icon, styles, `.ico` files |
+| `tiles.rs`, `store.rs` | putting tiles on shortcuts, refreshing and restoring them |
+| `backdrop.rs` | how bright the wallpaper is under each icon |
+| `better.rs` | finding a large icon in the folder of a Steam or Epic game |
+| `desk.rs`, `desktop.rs`, `layout.rs`, `grid.rs` | large icons, their grid and saved layouts |
+| `combine.rs`, `flight.rs`, `veil.rs` | dragging: making and dissolving folders, flying icons, hiding the real ones meanwhile |
+| `restart.rs`, `bags.rs` | restarting Explorer, and the icon places it finds when it starts |
+| `launch.rs`, `card.rs` | the opening animation |
+| `settings.rs`, `controls.rs` | the settings app and its controls |
+| `ui.rs`, `access.rs` | windows, tasks, timers, frames; screen readers |
+| `explorer.rs`, `shell.rs`, `system.rs`, `place.rs` | questions to Explorer with a time limit, Windows calls, folders of the program |
+| `gfx.rs`, `glass.rs` | drawing in memory, refraction of the glass |
+
+Run the tests with `cargo test`. They work in temporary folders and change neither your desktop nor your registry. Do not run all ignored tests at once: some of them use the real desktop and recycle bin.
+
+## License
+
+[MIT](LICENSE). Not affiliated with Apple or Microsoft.
