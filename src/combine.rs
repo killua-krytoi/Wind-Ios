@@ -23,7 +23,7 @@ use crate::desk::Desk;
 use crate::flight::{Flight, HandingOver, Icon, MOST, rect};
 use crate::gfx::{Canvas, Dib, Gfx, Picture, Rect, Sprite};
 use crate::place::Place;
-use crate::store::{is_shortcut, same};
+use crate::store::same;
 use crate::style::Style;
 use crate::ui::{self, Handler, Message, Spring};
 use crate::veil::{Hidden, cloak};
@@ -39,8 +39,8 @@ pub enum Use {
     TakeIn,
 }
 
-/// None leaves it to Explorer. The recycle bin has no path. Documents dropped on a program are opened with it; what they fall on
-/// otherwise has no use for them.
+/// None leaves it to Explorer. The recycle bin has no path. Explorer would open what is held with a program it is dropped on, and still
+/// does that with Ctrl.
 pub fn use_of(held: &[PathBuf], target: &Path) -> Option<Use> {
     let is_file = |path: &Path| path.is_absolute() && path.is_file();
     if held.is_empty() || !held.iter().all(|path| is_file(path)) {
@@ -50,8 +50,7 @@ pub fn use_of(held: &[PathBuf], target: &Path) -> Option<Use> {
         let is_there = held.iter().any(|path| path.parent().is_some_and(|folder| same(folder, target)));
         return (!is_there).then_some(Use::TakeIn);
     }
-    let is_free = is_file(target) && (held.iter().all(|path| is_shortcut(path)) || !is_shortcut(target) && widget::drop_target(target).is_err());
-    is_free.then_some(Use::Make)
+    is_file(target).then_some(Use::Make)
 }
 
 /// What a drag has come to.
@@ -995,7 +994,7 @@ mod tests {
     }
 
     #[test]
-    fn only_icons_without_a_use_for_the_others_become_folders() {
+    fn files_become_folders_and_nothing_else_does() {
         let _com = Com::start().unwrap();
         let folder = TestFolder::new();
         let (a, b) = (link(folder.join("a.lnk")), link(folder.join("b.lnk")));
@@ -1009,9 +1008,8 @@ mod tests {
         std::fs::create_dir(&other_folder).unwrap();
         assert!(what(&[&a, &text], &other_folder) == Some(Use::TakeIn) && what(&[&a], &folder).is_none()); // it lies in there already
         assert!(what(&[&folder.to_path_buf()], &folder).is_none() && what(&[&bin], &folder).is_none());
-        assert!(what(&[&text], &a).is_none() && what(&[&a], &bin).is_none());
         assert!(makes(&[&a], &b) && makes(&[&a], &text) && makes(&[&text], &other) && makes(&[&a, &text], &other));
-        assert!(!makes(&[&text], &a) && !makes(&[&a, &text], &b)); // opened with the program
+        assert!(makes(&[&text], &a) && makes(&[&a, &text], &b)); // not opened with the program
         assert!(!makes(&[&a], &folder) && !makes(&[&a], &bin) && !makes(&[&bin], &a) && !makes(&[&folder.to_path_buf()], &a));
         assert!(!makes(&[], &a) && !makes(&[&a], &folder.join("gone.lnk")));
     }
