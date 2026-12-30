@@ -253,7 +253,7 @@ pub fn apply_in(place: &Place, folder: &Path) -> Result<()> {
         return Ok(());
     }
     let store = Store::own(place);
-    let is_inside = |item: &Item| matches!(item, Item::Shortcut(path) if path.parent().is_some_and(|parent| same(parent, folder)));
+    let is_inside = |item: &Item| matches!(item, Item::Shortcut(path) | Item::Folder(path) if path.parent().is_some_and(|parent| same(parent, folder)));
     let items = on_desktop(&store).into_iter().filter(is_inside).collect();
     apply_to(place, &store, items, Default::default(), false).map(|_| ())
 }
@@ -1086,6 +1086,23 @@ mod tests {
         assert!(links.iter().all(|link| icon(link) == REGEDIT) && !test.file("Plain").join("desktop.ini").exists());
         test.look("Dark");
         assert!(test.apply(&shared)); // another style is worth it
+    }
+
+    /// Its icon must neither be lost there nor stay when icons are turned off.
+    #[test]
+    fn a_plain_folder_in_an_ios_folder_keeps_its_tile() {
+        let test = Test::new();
+        let own = test.own();
+        let ours = folder::create(&test.place, &Gfx::new().unwrap()).unwrap();
+        let (outside, inside) = (test.file("Plain"), ours.join("Plain"));
+        fs::create_dir(&outside).unwrap();
+        test.apply(&own);
+        fs::rename(&outside, &inside).unwrap();
+        test.apply(&own);
+        let tile = Item::Folder(inside.clone()).icon(&own).unwrap();
+        assert!(tile_of(&test.place, &tile).is_some_and(|id| id.with_extension("ico").exists()));
+        test.restore(&own);
+        assert!(!inside.join("desktop.ini").exists() && folder::is_ours(&ours));
     }
 
     #[test]

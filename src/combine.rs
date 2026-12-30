@@ -37,17 +37,22 @@ pub enum Use {
     Make,
     /// It is a folder and takes them in.
     TakeIn,
+    /// Nothing: an iOS folder does not go into another. Explorer would open the program with it.
+    Refuse,
 }
 
 /// None leaves it to Explorer. The recycle bin has no path. Explorer would open what is held with a program it is dropped on, and still
 /// does that with Ctrl.
 pub fn use_of(held: &[PathBuf], target: &Path) -> Option<Use> {
     let is_file = |path: &Path| path.is_absolute() && path.is_file();
-    if held.is_empty() || !held.iter().all(|path| is_file(path)) {
+    if held.is_empty() || !held.iter().all(|path| path.is_absolute() && path.exists()) {
         return None;
     }
+    if held.iter().any(|path| folder::is_ours(path)) {
+        return is_file(target).then_some(Use::Refuse);
+    }
     if target.is_absolute() && target.is_dir() {
-        let is_there = held.iter().any(|path| path.parent().is_some_and(|folder| same(folder, target)));
+        let is_there = held.iter().any(|path| same(path, target) || path.parent().is_some_and(|folder| same(folder, target)));
         return (!is_there).then_some(Use::TakeIn);
     }
     is_file(target).then_some(Use::Make)
@@ -994,7 +999,7 @@ mod tests {
     }
 
     #[test]
-    fn files_become_folders_and_nothing_else_does() {
+    fn files_and_plain_folders_go_into_ios_folders() {
         let _com = Com::start().unwrap();
         let folder = TestFolder::new();
         let (a, b) = (link(folder.join("a.lnk")), link(folder.join("b.lnk")));
@@ -1002,6 +1007,9 @@ mod tests {
         std::fs::write(&text, "x").unwrap();
         std::fs::write(&other, "x").unwrap();
         let bin = PathBuf::from("::{645FF040-5081-101B-9F08-00AA002F954E}");
+        let (plain, ours) = (folder.join("plain"), folder.join("ours"));
+        [&plain, &ours].into_iter().for_each(|path| std::fs::create_dir(path).unwrap());
+        folder::update(&folder.place(), &Gfx::new().unwrap(), &ours).unwrap();
         let what = |held: &[&PathBuf], target: &Path| use_of(&held.iter().map(|p| p.to_path_buf()).collect::<Vec<_>>(), target);
         let makes = |held: &[&PathBuf], target: &Path| what(held, target) == Some(Use::Make);
         let other_folder = folder.join("other");
@@ -1010,7 +1018,9 @@ mod tests {
         assert!(what(&[&folder.to_path_buf()], &folder).is_none() && what(&[&bin], &folder).is_none());
         assert!(makes(&[&a], &b) && makes(&[&a], &text) && makes(&[&text], &other) && makes(&[&a, &text], &other));
         assert!(makes(&[&text], &a) && makes(&[&a, &text], &b)); // not opened with the program
-        assert!(!makes(&[&a], &folder) && !makes(&[&a], &bin) && !makes(&[&bin], &a) && !makes(&[&folder.to_path_buf()], &a));
+        assert!(!makes(&[&a], &folder) && !makes(&[&a], &bin) && !makes(&[&bin], &a));
+        assert!(makes(&[&plain], &a) && makes(&[&plain, &b], &text) && what(&[&plain], &ours) == Some(Use::TakeIn) && what(&[&plain], &plain).is_none());
+        assert!(what(&[&ours], &a) == Some(Use::Refuse) && what(&[&b, &ours], &a) == Some(Use::Refuse) && what(&[&ours], &plain).is_none());
         assert!(!makes(&[], &a) && !makes(&[&a], &folder.join("gone.lnk")));
     }
 

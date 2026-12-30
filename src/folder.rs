@@ -313,7 +313,7 @@ pub fn dissolve(place: &Place, folder: &Path) -> Result<Option<PathBuf>> {
     notify(SHCNE_RMDIR, folder);
     if let Some(out) = &out {
         keep_look(place, out, folder);
-        notify(SHCNE_CREATE, out);
+        notify(if out.is_dir() { SHCNE_MKDIR } else { SHCNE_CREATE }, out);
     }
     Ok(out)
 }
@@ -324,8 +324,9 @@ pub fn take_out(place: &Place, item: &Path) -> Result<PathBuf> {
     let out = free_name(place, item);
     std::fs::rename(item, &out)?;
     keep_look(place, &out, item);
-    notify(SHCNE_DELETE, item);
-    notify(SHCNE_CREATE, &out);
+    let (gone, new) = if out.is_dir() { (SHCNE_RMDIR, SHCNE_MKDIR) } else { (SHCNE_DELETE, SHCNE_CREATE) };
+    notify(gone, item);
+    notify(new, &out);
     Ok(out)
 }
 

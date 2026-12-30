@@ -22,7 +22,7 @@ use windows::Win32::UI::Shell::FWF_HIDEFILENAMES;
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetParent, GetSystemMetrics, SM_CXDRAG, SM_CXVIRTUALSCREEN, SM_CYDRAG, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON};
 use windows::core::Result;
 
-use crate::combine::{self, Over};
+use crate::combine::{self, Over, Use};
 use crate::explorer::Ground;
 use crate::flight::{self, Icon};
 use crate::gfx::Picture;
@@ -413,6 +413,7 @@ impl Shared {
                     Spotted::Own => Over::Own,
                     Spotted::Elsewhere => Over::Elsewhere,
                     Spotted::Icon(target) => match (combine::use_of(&files, target), seen(&target.to_string_lossy())) {
+                        (Some(Use::Refuse), _) => Over::Free, // it flies back
                         (Some(what), Some(target)) => Over::Icon { target, what, held: files.clone() },
                         _ => Over::Elsewhere,
                     },

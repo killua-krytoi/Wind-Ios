@@ -95,7 +95,7 @@ It makes no network connections and collects no data.
 
 - The icon of a file such as `.zip` is set for the whole file type, so it also changes in Explorer windows.
 - When you uninstall a game, Steam may leave its `.lnk` shortcut behind.
-- Dropping any file onto another icon makes a folder. To open a file with a program instead, as Windows does, hold Ctrl while you drop it.
+- Dropping any file or plain folder onto another icon makes an iOS folder. To open a file with a program instead, as Windows does, hold Ctrl while you drop it.
 - Dragging looks as usual in Windows if large icons are off, if Windows animations are off, or with more than 16 icons at once.
 - Windows moves shortcuts of all users into a folder only with administrator rights, and asks for them itself.
 - A live wallpaper stands still under an open folder.

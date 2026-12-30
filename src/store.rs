@@ -326,22 +326,29 @@ pub fn candidates(store: &Store) -> Vec<Item> {
     found
 }
 
-/// Shortcuts on the desktop and inside iOS folders, and plain folders without an icon of their own.
+/// Shortcuts and plain folders without an icon of their own, on the desktop and inside iOS folders.
 pub fn on_desktop(store: &Store) -> Vec<Item> {
     let mut found = vec![];
-    for entry in std::fs::read_dir(&store.desktop).into_iter().flatten().flatten() {
-        let path = entry.path();
-        // By the attribute, as in `Place::desktop_folders`.
-        if entry.metadata().is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_DIRECTORY.0 == 0) {
-            found.extend(is_shortcut(&path).then_some(Item::Shortcut(path)));
-        } else if folder::is_ours(&path) {
-            found.extend(files_in(&path).filter(|f| is_shortcut(f)).map(Item::Shortcut));
-        } else {
-            let item = Item::Folder(path.clone());
-            if !path.join("desktop.ini").exists() || item.icon(store).map_or(true, |icon| store.tile_of(&icon).is_some()) {
-                found.push(item);
+    let mut look = |folder: &Path, is_desktop: bool| {
+        let mut ours = vec![];
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            // By the attribute, as in `Place::desktop_folders`.
+            if entry.metadata().is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_DIRECTORY.0 == 0) {
+                found.extend(is_shortcut(&path).then_some(Item::Shortcut(path)));
+            } else if folder::is_ours(&path) {
+                ours.extend(is_desktop.then_some(path));
+            } else {
+                let item = Item::Folder(path.clone());
+                if !path.join("desktop.ini").exists() || item.icon(store).map_or(true, |icon| store.tile_of(&icon).is_some()) {
+                    found.push(item);
+                }
             }
         }
+        ours
+    };
+    for folder in look(&store.desktop, true) {
+        look(&folder, false);
     }
     found
 }
@@ -552,7 +559,8 @@ mod tests {
         }
 
         let shortcuts = |names: &[&str]| names.iter().map(|n| Item::Shortcut(place.desktop.join(n)).to_string()).collect::<Vec<_>>();
-        let folders = ["plain", "tile"].map(|n| Item::Folder(place.desktop.join(n)).to_string());
+        std::fs::create_dir(place.desktop.join(r"ours\inside")).unwrap();
+        let folders = ["plain", "tile", r"ours\inside"].map(|n| Item::Folder(place.desktop.join(n)).to_string());
         let all = |store: &Store| { let mut all: Vec<_> = candidates(store).iter().map(|i| i.to_string()).collect(); all.sort(); all };
         let mut expected = [&shortcuts(&["a.lnk", "b.URL", r"ours\g.lnk"])[..], &folders].concat();
         expected.sort();
