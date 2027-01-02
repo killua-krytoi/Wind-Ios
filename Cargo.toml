@@ -1,6 +1,6 @@
 [package]
 name = "wind-ios"
-version = "2.0.1"
+version = "2.1.0"
 edition = "2024"
 description = "Makes the Windows 11 desktop look and feel like the iOS home screen"
 license = "MIT"
@@ -30,6 +30,9 @@ windows-numerics = "0.101"
 [dependencies.windows]
 version = "0.101"
 features = [
+    "Foundation",
+    "Media_Control",
+    "Storage_Streams",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Direct2D_Common",
@@ -51,8 +54,10 @@ features = [
     "Win32_System_LibraryLoader",
     "Win32_System_Ole",
     "Win32_System_Pipes",
+    "Win32_System_Power",
     "Win32_System_Registry",
     "Win32_System_RestartManager",
+    "Win32_System_StationsAndDesktops",
     "Win32_System_SystemInformation",
     "Win32_System_SystemServices",
     "Win32_System_Threading",

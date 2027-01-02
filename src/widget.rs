@@ -209,6 +209,7 @@ pub(crate) mod live {
 
     use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
     use windows::Win32::Graphics::Gdi::*;
+    use windows::Win32::System::StationsAndDesktops::{CloseDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_READOBJECTS, OpenInputDesktop};
     use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
     use windows::Win32::UI::WindowsAndMessaging::*;
     use windows::core::{BOOL, Result};
@@ -250,6 +251,20 @@ pub(crate) mod live {
             return None;
         }
         explorer::ask_within(300, move || Desktop::open()?.icon(&folder)).await.ok()
+    }
+
+    /// Whether any of it can be seen: not behind other windows as a whole, nor behind the lock screen or a question of Windows.
+    pub fn is_seen(window: HWND, area: RECT) -> bool {
+        if cfg!(test) {
+            return true;
+        }
+        match unsafe { OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) } {
+            Ok(desktop) => unsafe { _ = CloseDesktop(desktop) },
+            Err(_) => return false, // it is not ours to read
+        }
+        // A window that lets only the space between these points free has not been met yet.
+        let at = |part: i32, from: i32, to: i32| from + (to - from) * part / 8;
+        (0..9).any(|i| window == unsafe { WindowFromPoint(POINT { x: at(1 + 3 * (i % 3), area.left, area.right), y: at(1 + 3 * (i / 3), area.top, area.bottom) }) })
     }
 
     pub async fn is_ready() -> bool {

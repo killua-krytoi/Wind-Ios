@@ -49,7 +49,7 @@ fn install_and(place: &Place, command: &str) -> Result<()> {
         // The former version goes on working.
         return if update { start(place, "watch") } else { Ok(()) };
     }
-    write_registry(HKEY_CURRENT_USER, place)?;
+    let is_new = write_registry(HKEY_CURRENT_USER, place)?;
     if !update {
         set_autostart(HKEY_CURRENT_USER, place, true)?; // an update keeps what the user has chosen
     }
@@ -57,7 +57,10 @@ fn install_and(place: &Place, command: &str) -> Result<()> {
     link.set_target(&exe)?;
     link.set_arguments("app")?;
     link.save(start_menu_link()?)?;
-    tell_shell();
+    // Not at every update: Explorer forgets all pictures by it, and now and then draws every icon from a small one until it is restarted.
+    if is_new {
+        tell_shell();
+    }
     start(place, command)
 }
 
@@ -164,8 +167,9 @@ fn stop(name: &str) -> bool {
     true
 }
 
-/// All of SPEC 4.1 but autostart.
-pub fn write_registry(root: HKEY, place: &Place) -> Result<()> {
+/// All of SPEC 4.1 but autostart. Whether anything was not there yet.
+pub fn write_registry(root: HKEY, place: &Place) -> Result<bool> {
+    let mut is_new = false;
     let exe = place.exe().to_string_lossy().into_owned();
     let class = format!(r"Software\Classes\{}", folder::CLASS);
     let run = |what: &str| format!("\"{exe}\" {what}");
@@ -188,9 +192,11 @@ pub fn write_registry(root: HKEY, place: &Place) -> Result<()> {
         (UNINSTALL.into(), "DisplayIcon", exe.clone()),
         (UNINSTALL.into(), "UninstallString", run("uninstall")),
     ] {
+        is_new |= registry_string(root, &key, name)?.as_ref() != Some(&value);
         set_registry_string(root, &key, name, &value)?;
     }
-    label_menu(root, place)
+    label_menu(root, place)?;
+    Ok(is_new)
 }
 
 /// Also autostart. What is not there is fine.
@@ -278,7 +284,7 @@ mod tests {
         let root = *registry.root;
         let place = Place { install: r"C:\Some one\IosFolders".into(), ..folder.place() };
         set_registry_string(root, RUN, "Other", "stays").unwrap();
-        write_registry(root, &place).unwrap();
+        assert!(write_registry(root, &place).unwrap() && !write_registry(root, &place).unwrap());
         set_autostart(root, &place, true).unwrap();
         assert!(autostart(root));
 

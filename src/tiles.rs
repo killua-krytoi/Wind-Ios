@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,12 +25,12 @@ use windows::core::{GUID, Owned, PWSTR, Result};
 use crate::backdrop::{self, Backdrops};
 use crate::gfx::{Gfx, Picture};
 use crate::place::Place;
-use crate::shell::{Com, Desktop, Image, Link, Pidl, known_folder, notify, read_ini, wide};
+use crate::shell::{Com, Desktop, Image, Link, Pidl, address_of, known_folder, notify, read_ini, wide};
 use crate::store::*;
 use crate::style::Style;
 use crate::system::{Lock, delete_registry_value, registry_string, set_registry_string};
 use crate::tile::{Drawing, source_of};
-use crate::{better, ico, layout};
+use crate::{better, folder, ico, layout};
 
 pub const LOCK: &str = "IosFoldersTiles";
 
@@ -55,7 +56,52 @@ pub fn refresh(place: &Place, only_new: bool) -> Result<()> {
 
 fn refresh_locked(place: &Place, only_new: bool) -> Result<()> {
     _ = backdrop::measure(place, &Style::load(place), only_new); // without it the former measurements count
-    apply_all(place, Default::default(), true)
+    let moved = bring_over(place);
+    let done = apply_all(place, Default::default(), true);
+    moved.put_in_place(place);
+    done
+}
+
+/// An installer puts its shortcut on the desktop of all users, where only an administrator may change it. So that it can have a tile without
+/// one, it comes to the user. Not those that got their tiles by [`turn_on_shared`], nor what the user may not take away.
+fn bring_over(place: &Place) -> Moved {
+    let mut moved = Moved::default();
+    let shared = Store::shared(place);
+    for item in on_desktop(&shared) {
+        if let Item::Shortcut(path) = &item {
+            _ = bring_one(place, &shared, &item, path, &mut moved); // it stays where it is
+        }
+    }
+    moved
+}
+
+fn bring_one(place: &Place, shared: &Store, item: &Item, path: &Path, moved: &mut Moved) -> Result<()> {
+    for _ in 0..10 {
+        if !is_in_use(path) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(300)); // the installer is still at it
+    }
+    if shared.tile_of(&item.icon(shared)?).is_some() {
+        return Ok(());
+    }
+    fs::OpenOptions::new().access_mode(DELETE.0).open(path)?; // may we?
+    let opens = opens(path).ok();
+    let is_same_one = |own: &Item| matches!(own, Item::Shortcut(own) if own.file_stem().zip(path.file_stem()).is_some_and(|(a, b)| a.eq_ignore_ascii_case(b)) && self::opens(own).ok().is_some_and(|own| Some(own) == opens));
+    if on_desktop(&Store::own(place)).iter().any(is_same_one) {
+        return Ok(fs::remove_file(path)?); // an update has put it there once more
+    }
+    let new = folder::free_name(place, path);
+    fs::copy(path, &new)?; // not moved: it would keep the rights it has there
+    folder::keep_look(place, &new, path);
+    exchange(place, path, &new, true, moved).inspect_err(|_| _ = fs::remove_file(&new))
+}
+
+/// What a shortcut opens, and with which arguments. Fails if it cannot be told.
+fn opens(path: &Path) -> Result<(String, String)> {
+    let address = address_of(path)?.to_lowercase();
+    let arguments = if has_extension(path, "url") { String::new() } else { Link::open(path)?.arguments()? };
+    if address.is_empty() { Err(ERROR_INVALID_DATA.into()) } else { Ok((address, arguments)) }
 }
 
 fn apply_all(place: &Place, drawn: Drawn, follow: bool) -> Result<()> {
@@ -590,9 +636,11 @@ fn finish_link(place: &Place, store: &Store, item: &Item, follow: bool, moved: &
 /// The new file takes over the place of the old one, in the remembered layouts and, if `follow`, on the screen. Then the old one goes.
 fn exchange(place: &Place, old: &Path, new: &Path, follow: bool, moved: &mut Moved) -> Result<()> {
     let mut at = None;
-    if old.parent().is_some_and(|folder| same(folder, &place.desktop)) {
+    let is_in = |desktop: &Path| old.parent().is_some_and(|folder| same(folder, desktop));
+    let is_shared = is_in(&place.public_desktop);
+    if is_shared || is_in(&place.desktop) {
         if follow && is_live(place) {
-            at = Desktop::open().and_then(|desktop| desktop.icon(old)).ok();
+            at = Desktop::open().and_then(|desktop| if is_shared { desktop.shared_icon(old) } else { desktop.icon(old) }).ok();
         }
         layout::exchange(place, &Pidl::of(old)?, &Pidl::of(new)?)?;
     }
@@ -884,6 +932,47 @@ mod tests {
         }
         found.sort();
         found
+    }
+
+    /// An installer writes to the desktop of all users. Not what has its tile there already, and not twice after an update.
+    #[test]
+    fn what_an_installer_brings_comes_to_the_user() {
+        let test = Test::new();
+        fs::write(test.place.icons().join("on"), "").unwrap();
+        let public = |name: &str| test.place.public_desktop.join(name);
+        let install = |name: &str| { fs::rename(test.link("made.lnk"), public(name)).unwrap(); public(name) };
+        install("Old.lnk");
+        turn_on_tiles_of_all(&test);
+        let tiled = icon(&public("Old.lnk"));
+        install("New.lnk");
+        fs::write(public("Site.url"), URL).unwrap();
+        fs::write(public("Read me.txt"), "x").unwrap();
+        refresh(&test.place, true).unwrap();
+        assert_eq!((names(&test.place.desktop), names(&test.place.public_desktop)), (vec!["New.lnk".into(), "Site.lnk".into()], vec!["Old.lnk".into(), "Read me.txt".into()]));
+        assert!(id_of(&test.file("New.lnk"), &test.own()).with_extension("ico").exists() && icon(&public("Old.lnk")) == tiled);
+        assert_eq!(Link::open(test.file("New.lnk")).unwrap().arguments().unwrap(), "/p x");
+        // An update writes it again, also if it lies in a folder of ours by now; another program of that name is another one.
+        let before = names(&test.place.desktop);
+        install("New.lnk");
+        fs::write(public("Site.url"), URL).unwrap();
+        refresh(&test.place, true).unwrap();
+        assert_eq!((names(&test.place.desktop), names(&test.place.public_desktop).len()), (before, 2));
+        let other = Link::open(install("New.lnk")).unwrap();
+        other.set_arguments("/other").unwrap();
+        other.save(public("New.lnk")).unwrap();
+        refresh(&test.place, true).unwrap();
+        assert_eq!(names(&test.place.desktop), ["New (2).lnk", "New.lnk", "Site.lnk"]);
+        // Off: nothing is touched.
+        fs::remove_file(test.place.icons().join("on")).unwrap();
+        install("Third.lnk");
+        refresh(&test.place, true).unwrap();
+        assert!(public("Third.lnk").exists());
+    }
+
+    fn turn_on_tiles_of_all(test: &Test) {
+        let store = Store::shared(&test.place);
+        fs::create_dir_all(&store.folder).unwrap();
+        test.apply(&store);
     }
 
     /// Checks 25 to 28.

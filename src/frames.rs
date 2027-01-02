@@ -264,7 +264,7 @@ fn is_bright(behind: &Picture) -> bool {
 }
 
 /// From almost nothing to almost solid.
-fn tint(density: f64, bright: bool) -> u32 {
+pub(crate) fn tint(density: f64, bright: bool) -> u32 {
     let veil = (8.0 + 190.0 * density * density) as u8 as f32;
     if bright { argb((veil * 1.25).min(255.0), 0xFFFFFF) } else { argb(veil, 0) }
 }
@@ -285,7 +285,7 @@ fn clipped(c: &Canvas, area: Rect, paint: impl FnOnce() -> Result<()>) -> Result
 }
 
 /// Texts with a halo of the opposite colour.
-fn with_halo(gfx: &Gfx, width: usize, height: usize, scale: f32, bright: bool, paint: impl FnOnce(&Canvas, u32) -> Result<()>) -> Result<Picture> {
+pub(crate) fn with_halo(gfx: &Gfx, width: usize, height: usize, scale: f32, bright: bool, paint: impl FnOnce(&Canvas, u32) -> Result<()>) -> Result<Picture> {
     let (ink, halo) = if bright { (0xFF000000, 0xFFFFFF) } else { (0xFFFFFFFF, 0) };
     let canvas = gfx.canvas(width, height)?;
     canvas.draw(|c| paint(c, ink))?;

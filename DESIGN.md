@@ -26,6 +26,7 @@ main -> commands -+-> install -> desk, tiles, folder, bulk    (own process)
 
 settings -> app, controls, install, launch, tiles, folder
 panel    -> desk, launch, contents, frames, menu, widget, folder
+player   -> desk, media, scene, contents (only the plan), menu, panel
 contents -> tiles, folder, desk (only its data)
 desk     -> grid, layout, desktop, explorer, veil, combine (what a drag comes to)
 combine  -> desk, flight, veil, folder, widget, tile, tiles
@@ -36,7 +37,7 @@ all      -> ui, explorer, shell, system, gfx, glass, access, place, style
 
 `App` owns `Desk`, `Launcher`, `Panels` and `Combiner`. `Panels` knows the others, none knows it back: a widget tells the desk which cells it covers (`Desk::cover`), the desk never asks. The settings are the one loop: `app` opens the window, which calls back through a `Weak<App>`. On disk `folder`, `tiles` and `store` know each other: the icon of a folder shows tiles, and what lies in our folders has tiles. `Place` (all folders) is passed in, so tests run in a folder of their own.
 
-Three things are global, each a `Weak` in a `thread_local` of the UI thread: `APP` in `app.rs` and `COMBINER` in `combine.rs`, for what other threads post, and `OPEN` in `settings.rs`, the settings window there is. `COVERS` in `combine.rs` is a list of windows that every thread may ask.
+Four things are global, each a `Weak` in a `thread_local` of the UI thread: `APP` in `app.rs`, `COMBINER` in `combine.rs` and `SHOWN` in `player.rs`, for what other threads post, and `OPEN` in `settings.rs`, the settings window there is. `COVERS` in `combine.rs` is a list of windows that every thread may ask.
 
 | Module | Content |
 |---|---|
@@ -51,6 +52,7 @@ Three things are global, each a `Weak` in a `thread_local` of the UI thread: `AP
 | `combine` | what a drag comes to: a folder of two icons, a folder that takes something in, one that dissolves; the windows that take the drops |
 | `flight`, `veil` | held icons and their way to a place; hiding those of Explorer meanwhile |
 | `contents`, `frames`, `menu`, `panel`, `widget` | what is where; its picture; menu; opened folder and widgets; files, drops and the screen |
+| `media`, `scene`, `player` | what is playing; its picture and motion; the window of that widget |
 | `app`, `bulk`, `commands`, `install`, `launch`, `card` | resident; child processes; commands; installing; opening animation |
 | `controls`, `settings` | switches and sliders; settings window |
 
@@ -79,6 +81,7 @@ The resident may still load single icons: those of a panel, of the opening anima
 | pipe | always | waits for commands, posts them |
 | folder watcher | always | waits for changes on the desktop, posts them |
 | workers (`ui::work`, STA) | up to two wait for more work: for every new thread that asks for icons Windows loses a handle | loading pictures, starting programs, waiting for children, restarting Explorer |
+| media (`media.rs`, MTA) | while the Now Playing widget is there | asks and hears the players |
 | frame clock | while something moves | waits for the next frame of the screen |
 
 **The UI thread never waits for Explorer, a disk or another process.** Widgets belong to Explorer's desktop window; if this thread hangs, the desktop hangs with it (seen in the C# version). So:

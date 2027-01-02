@@ -106,12 +106,19 @@ Density=0.50
 OpenAnimation=0
 [Windows]
 Notepad=1262 484 1135 949
+[Player]
+On=1
+X=1879
+Y=272
+Columns=3
 ```
 
 - `Look`: `Light`, `Dark`, `Clear`, `Tinted`; anything unknown means `Dark`. (.NET also accepted the numbers 0..3 in that order.)
 - `Bright`, `Colored`: on only if exactly `1`. `Hue` 0..360, `Strength` 0..1, `Density` 0..1, clamped; default when unreadable 210, 0.7, 0.5.
 - `OpenAnimation`: `0` = off; the key is removed when on.
 - `[Windows]`: key = file name without extension of what was opened, `=` replaced by `-`; value = `X Y W H` of the program's window in **screen pixels** (visible frame).
+
+- `[Player]`: section 30. `On`: only if exactly `1`, removed when off. `X`, `Y`: as `Position` of a folder. `Columns`: 3 to 5, otherwise 4. `Colors`: `0` = off; the key is removed when on.
 
 The file is also read by the elevated child.
 
@@ -1157,7 +1164,7 @@ Column: margins 20,14,20,24, at most 620 wide.
    - only for Tinted: `Color`, slider 0..360, small step 2, large 15, track = gradient `#FF3B30` 0, `#FFD60A` 0.167, `#34C759` 0.333, `#32D7E0` 0.5, `#0A5CFF` 0.667, `#E040FB` 0.833, `#FF3B30` 1; `Saturation`, slider 0..1, steps 0.02 / 0.1
    - note: `Windows asks for administrator rights for shortcuts of all users. The former icons are kept and come back when you turn this off.`
 4. `LIQUID GLASS`: slider 0..1, steps 0.02 / 0.1 (accessible name `Glass density`), below it left `Clear`, right `Solid`; note: `Changes open folders, widgets, folder icons and Liquid Glass icons.`
-5. `DESKTOP`: switches `Large icons without names`, `Animation when apps open`.
+5. `DESKTOP`: switches `Large icons without names`, `Animation when apps open`, `Now Playing widget`, and while that is on `Cover colors on the widget`, and the button `Fix blurry icons` (32); notes: `If all icons look blurry, Explorer is stuck with small pictures. This restarts it; open folder windows may close.`, `Now Playing shows the song from Spotify, a browser or any other player, with its cover and buttons. Drag it anywhere on the desktop.`
 6. `FOLDERS`: for each iOS folder on the desktop its name (semibold), switches `Widget on the desktop`, `Show name`; then the button `New iOS folder`.
 7. `APP`: switch `Start with Windows`, red button `Uninstall…`; note: `Without this, widgets, large icons and new tiles do not come back after a restart until the program is running.`
 
@@ -1370,11 +1377,12 @@ Typographic quotes “”, the ellipsis `…`, the check mark `✓` and the no-b
 | new folder | `Folder`, `Folder 2`, ... |
 | panel, empty | `This folder is empty. Drag shortcuts onto its icon on the desktop.` |
 | widget, empty | `This folder is empty. Drag shortcuts or files here.` |
+| player | `Not Playing`; menu `Small`, `Medium`, `Large`, `Cover colors`, `Remove widget` |
 | panel menu | `Widget on the desktop`, `Show name`, `Open in Explorer`, `Delete shortcut “{name}”`, `Delete “{name}”` |
 | settings: headings | `Settings`, `ICONS`, `LIQUID GLASS`, `DESKTOP`, `FOLDERS`, `APP` |
 | settings: icons | `iOS icons`, `Default`, `Dark`, `Liquid Glass`, `Tinted`, `Light variant`, `Keep logo colors`, `Color`, `Saturation` |
 | settings: glass | `Glass density` (accessible name), `Clear`, `Solid` |
-| settings: desktop, folders, program | `Large icons without names`, `Animation when apps open`, `Widget on the desktop`, `Show name`, `New iOS folder`, `Start with Windows`, `Uninstall…`, `Apply` |
+| settings: desktop, folders, program | `Large icons without names`, `Animation when apps open`, `Now Playing widget`, `Cover colors on the widget`, `Widget on the desktop`, `Show name`, `New iOS folder`, `Start with Windows`, `Uninstall…`, `Apply` |
 | settings: notes and status | section 17 |
 
 Error reasons were the texts of Windows in the user's language (`FormatMessage` gives the same).
@@ -1447,3 +1455,21 @@ Measured on Windows 11 26H2 at 179 Hz with a live wallpaper.
 1. **Where it is kept:** `Order=|name|name|` in the section `IosFolder` of desktop.ini, small letters, `.url` written as `.lnk` (tiles make one of the other). What is not in it comes last, sorted by name (replaces the sorting in 10.6 and 15.2). Drawing the icon of a folder writes the present order down, so a folder that had none keeps what is seen and everything new goes to the end. A folder made of several things has them in the order in which they were given: the one that lay there first.
 2. **A place for what is held.** Over a widget the others make room for it at the cell nearest to the mouse, over its own panel or widget for one of its own items as well (`Panel::arrange`); 28 is the case in which a row is missing. There are no holes: behind the last item it goes to the end.
 3. **Let go**, the icon flies to that cell, the order is written down, and the panel draws the item in the moment the flying picture goes. A cancelled drag changes nothing.
+
+## 30. The Now Playing widget
+
+1. **What is playing** comes from the media controls of Windows (`GlobalSystemMediaTransportControlsSessionManager`); no account and no network. A thread of its own listens and asks (`media.rs`), as a player that hangs may keep it waiting; it lives as long as the widget. Shown is the player that plays, among several the one Windows calls current, and if none plays the one shown last. Players tell of one change in several steps, and of the cover after the title: steps within 50 ms count as one, and for 1.2 s a missing title or cover leaves the former one. They tell the place in the song only now and then (Spotify every 4.5 s), so it is counted on from there; after a pause or its end it goes on from the place shown, until the player tells a new one. Covers come from strangers: at most 20 MB and 4096 pixels.
+2. **Picture** (`scene.rs`): the glass of a widget (15.6) with the colours of the cover in it, in 4x4 soft fields over the backdrop (0.5 + 0.35 x density), neither very dark nor very light; text dark if that is brighter than 0.6. Without `Cover colors` it is the plain glass of a folder, and the bars have the colour of the text. Cover, title, artist, four bars in the liveliest colour of the cover, line, times, three buttons. Four and five columns have the cover beside everything, three have it small above the line.
+3. **Motion**: another song: cover and words go out to the left while the new ones come in from the right, the other way round after `Previous`; the glass melts from one colour to the other in 0.7 s, mixed pixel by pixel, as laying one over the other would darken the shadow. Pause: the cover shrinks to 0.87 (spring 0.55 s, damping 0.62), the bars sink to dots, the sign turns. Bars are sums of waves, not the sound. A title that is too long waits 2.5 s, runs 32 units a second with soft ends and comes to rest at its beginning. Skipping moves the arrows on by one.
+4. **Buttons and line** act when let go, the line follows the mouse and seeks when let go. What the user asks for is shown at once; if the player has not done it after 1.5 s, it is believed again. What a player does not allow is faint and does nothing: there the widget is seized instead.
+5. **Without a player**: `Not Playing`, a note on grey, faint buttons.
+6. **Place and size**: two rows of the grid high, and as wide as the widget of a folder with 3, 4 (first) or 5 columns; without the grid 194 units high. The right edge can be dragged (it shows a grip, the mouse a double arrow) and goes to the nearest of these widths; the menu has them as `Small`, `Medium`, `Large`. Icons under the larger size make room (28.4), and the widget moves by itself only at the edge of the screen or beside another widget. Carrying, cells and backdrop as in 15.4 and 15.9. In settings.ini, section `Player`: `On`, `X`, `Y`, `Columns`.
+7. **Cost**: everything is drawn once and then only moved. With nothing but bars and title moving, every n-th frame of the screen is drawn, about 60 a second. It draws nothing while it is covered, the screen is locked or off (looked at every 0.7 s), or nothing moves.
+
+## 31. New shortcuts of all users
+
+Installers put their shortcuts on the public desktop, where only an administrator may change them, so they stayed without a tile until somebody pressed `Apply`. Now that desktop is watched as well, and every refresh with iOS icons on (11.3) brings shortcuts there that have no tile to the desktop of the user (`tiles::bring_over`), where they get one like all others. They are copied, as a moved file keeps its rights, take over place and layout entry, and then the one of all users is deleted. Only if Windows lets the user delete it there; nobody is asked for rights. Those with a tile of the shared store stay. If the user has the same one already (name, target and arguments; also inside an iOS folder), as an update writes it again, it is only deleted. A file the installer still has open is waited for, 3 s at most; otherwise the next refresh tries again. Turning iOS icons off leaves them with the user.
+
+## 32. All icons blurry
+
+Seen once on this PC and reported by others without this program: Explorer draws every desktop icon from its 48 px picture, stretched to 72, although the files have all sizes and other processes get sharp ones. It began with a SHCNE_ASSOCCHANGED, after Explorer had been running for four hours, and no notice gets it out of that (SHCNE_UPDATEITEM, UPDATEDIR, ASSOCCHANGED, `ie4uinit -show`); a restart with an empty icon cache does. Not the cause: more than 500 pictures in its list, in memory or in the saved cache, with or without our tiles in it, a saved cache at the start, nor installing. What is done: an update over the same registry entries sends no SHCNE_ASSOCCHANGED any more, and the settings have a button that restarts Explorer (`App::sharpen`, the way of switching icons, with the layout remembered and the widgets away).

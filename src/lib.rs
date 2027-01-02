@@ -37,8 +37,11 @@ pub mod restart;
 // Panels and widgets.
 pub mod contents;
 pub mod frames;
+pub mod media;
 pub mod menu;
 pub mod panel;
+pub mod player;
+pub mod scene;
 pub mod widget;
 
 // The resident program, its child processes, installing.

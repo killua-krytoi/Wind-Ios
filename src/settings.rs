@@ -29,7 +29,7 @@ use crate::place::Place;
 use crate::style::{Look, Style};
 use crate::tile::Drawing;
 use crate::ui::{self, Handler, Message};
-use crate::{folder, glass, install, launch, system, tiles};
+use crate::{folder, glass, install, launch, player, system, tiles};
 
 // ---- what is shown, as plain data
 
@@ -39,6 +39,10 @@ pub struct State {
     pub icons: bool,
     pub large_icons: bool,
     pub animation: bool,
+    /// The widget that shows what is playing.
+    pub player: bool,
+    /// Its glass has the colours of the cover.
+    pub player_colors: bool,
     pub autostart: bool,
     pub style: Style,
     pub shared_is_outdated: bool,
@@ -66,6 +70,7 @@ pub enum Work {
     Apply,
     Icons,
     LargeIcons,
+    Sharpen,
 }
 
 impl State {
@@ -76,6 +81,8 @@ impl State {
             icons: place.icons_are_on(),
             large_icons: place.large_icons_are_on(),
             animation: launch::is_enabled(place),
+            player: player::is_on(place),
+            player_colors: player::is_colored(place),
             autostart: install::autostart(root),
             style: Style::load(place),
             shared_is_outdated: false,
@@ -102,6 +109,9 @@ const NEW_FOLDER: u32 = 10;
 const AUTOSTART: u32 = 11;
 const UNINSTALL: u32 = 12;
 const APPLY: u32 = 13;
+const PLAYER: u32 = 14;
+const PLAYER_COLORS: u32 = 15;
+const SHARPEN: u32 = 16;
 /// And the next three.
 const LOOK: u32 = 20;
 /// Two for each folder: whether it is a widget, and whether it shows its name.
@@ -174,6 +184,14 @@ pub fn controls(state: &State, draft: &Draft) -> Vec<Control> {
     all.push(Control { card: Some(3), enabled: idle, ..switch(LARGE_ICONS, "Large icons without names", large_icons) });
     all.push(Control { card: Some(3), rule: true, ..switch(ANIMATION, "Animation when apps open", state.animation) });
 
+    all.push(Control { card: Some(3), rule: true, ..switch(PLAYER, "Now Playing widget", state.player) });
+    if state.player {
+        all.push(Control { card: Some(3), rule: true, ..switch(PLAYER_COLORS, "Cover colors on the widget", state.player_colors) });
+    }
+    all.push(Control { card: Some(3), rule: true, enabled: idle, ..link(SHARPEN, "Fix blurry icons", false) });
+    all.push(note("If all icons look blurry, Explorer is stuck with small pictures. This restarts it; open folder windows may close."));
+    all.push(note("Now Playing shows the song from Spotify, a browser or any other player, with its cover and buttons. Drag it anywhere on the desktop."));
+
     all.push(head("FOLDERS"));
     for (id, folder) in (FOLDERS..).step_by(2).zip(&state.folders) {
         let name = folder.path.file_name().unwrap_or_default().to_string_lossy();
@@ -200,6 +218,7 @@ pub fn status(state: &State, draft: &Draft) -> (String, bool) {
         (Some(Work::Apply), _) => "Redrawing icons…",
         (Some(Work::Icons), _) => "Redrawing icons, Explorer will restart…",
         (Some(Work::LargeIcons), _) => "",
+        (Some(Work::Sharpen), _) => "Explorer is restarting…",
         (None, Some(result)) => result,
         _ if changed && state.icons => "The look has been changed but not applied yet.",
         _ if changed => "The icons change once you turn on “iOS icons”.",
@@ -656,9 +675,18 @@ impl Page {
             Change::Switched(ICONS, _) => self.work(Work::Icons),
             Change::Switched(LARGE_ICONS, _) => self.work(Work::LargeIcons),
             Change::Pressed(APPLY) => self.work(Work::Apply),
+            Change::Pressed(SHARPEN) => self.work(Work::Sharpen),
             Change::Switched(ANIMATION, on) => {
                 self.data.borrow_mut().state.animation = on;
                 self.later(false, move |place| launch::set_enabled(place, on));
+            }
+            Change::Switched(PLAYER, on) => {
+                self.data.borrow_mut().state.player = on;
+                self.later(true, move |place| player::set_on(place, on));
+            }
+            Change::Switched(PLAYER_COLORS, on) => {
+                self.data.borrow_mut().state.player_colors = on;
+                self.later(true, move |place| player::set_colored(place, on));
             }
             Change::Switched(AUTOSTART, on) => {
                 self.data.borrow_mut().state.autostart = on;
@@ -766,6 +794,7 @@ impl Page {
                 Work::Apply => app.apply(style).await,
                 Work::Icons => app.switch_icons().await,
                 Work::LargeIcons => app.switch_large_icons().await,
+                Work::Sharpen => app.sharpen().await,
             };
             let state = State::read_all(place).await;
             if let Some(page) = me.upgrade() {
@@ -952,7 +981,7 @@ mod tests {
     fn state() -> State {
         let folder = |name: &str, widget, shows_name| Folder { path: PathBuf::from(r"C:\Desktop").join(name), widget, shows_name };
         State {
-            icons: true, large_icons: false, animation: true, autostart: true, style: Style::default(), shared_is_outdated: false,
+            icons: true, large_icons: false, animation: true, player: false, player_colors: true, autostart: true, style: Style::default(), shared_is_outdated: false,
             folders: vec![folder("Work", true, false), folder("Games and other things with a very long name that cannot possibly fit into one line of this window", false, true)],
         }
     }
@@ -992,6 +1021,8 @@ mod tests {
         assert_eq!([ICONS, LARGE_ICONS, ANIMATION, AUTOSTART].map(|id| is_on(&all, id)), [true, false, true, true]);
         assert_eq!([0, 1, 2, 3].map(|n| is_on(&all, FOLDERS + n)), [true, false, false, true]);
         assert!(all.iter().all(|c| c.enabled));
+        assert!(!is_on(&all, PLAYER) && find(&all, PLAYER_COLORS).is_none()); // nothing to colour
+        assert!(is_on(&controls(&State { player: true, ..state.clone() }, &draft(Style::default())), PLAYER_COLORS));
         // Every number is there once, or focus and motion would go astray.
         let mut numbers: Vec<u32> = all.iter().map(|c| c.id).filter(|id| *id != 0).collect();
         numbers.sort();
@@ -1003,11 +1034,11 @@ mod tests {
 
     #[test]
     fn while_something_is_switched_its_switch_shows_where_it_goes() {
-        for (work, icons, large_icons) in [(Work::Apply, true, false), (Work::Icons, false, false), (Work::LargeIcons, true, true)] {
+        for (work, icons, large_icons) in [(Work::Apply, true, false), (Work::Icons, false, false), (Work::LargeIcons, true, true), (Work::Sharpen, true, false)] {
             let all = controls(&state(), &Draft { work: Some(work), ..draft(Style::default()) });
             assert_eq!((is_on(&all, ICONS), is_on(&all, LARGE_ICONS)), (icons, large_icons));
             let locked: Vec<u32> = all.iter().filter(|c| !c.enabled).map(|c| c.id).collect();
-            assert_eq!(locked, [ICONS, LARGE_ICONS]);
+            assert_eq!(locked, [ICONS, LARGE_ICONS, SHARPEN]);
         }
     }
 
@@ -1028,7 +1059,7 @@ mod tests {
         ] {
             assert_eq!(status(state, draft), (text.to_owned(), ready));
         }
-        for (work, text) in [(Work::Apply, "Redrawing icons…"), (Work::Icons, "Redrawing icons, Explorer will restart…"), (Work::LargeIcons, "")] {
+        for (work, text) in [(Work::Apply, "Redrawing icons…"), (Work::Icons, "Redrawing icons, Explorer will restart…"), (Work::LargeIcons, ""), (Work::Sharpen, "Explorer is restarting…")] {
             assert_eq!(status(&late, &Draft { work: Some(work), ..other.clone() }), (text.to_owned(), false));
         }
         // The result stays, and what is still to be done can be done.
@@ -1329,7 +1360,7 @@ mod tests {
         launch::set_enabled(&place, false).unwrap();
         std::fs::write(place.former_layout(), "48 75 100").unwrap();
         let expected = State {
-            icons: false, large_icons: true, animation: false, autostart: false, style: Style::default(), shared_is_outdated: false,
+            icons: false, large_icons: true, animation: false, player: false, player_colors: true, autostart: false, style: Style::default(), shared_is_outdated: false,
             folders: vec![Folder { path, widget: true, shows_name: false }],
         };
         assert_eq!(State::read(&place, *registry.root), expected);

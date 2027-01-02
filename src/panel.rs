@@ -30,6 +30,7 @@ use crate::grid::Grid;
 use crate::launch::Launcher;
 use crate::menu::{self, Row};
 use crate::place::Place;
+use crate::player;
 use crate::shell::Desktop;
 use crate::store::{is_shortcut, same};
 use crate::ui::{self, Handler, Look, Message, Spring, Timer};
@@ -41,7 +42,7 @@ pub struct Panels {
     pub(crate) gfx: Rc<Gfx>,
     pub(crate) desk: Rc<Desk>,
     pub(crate) launcher: Rc<Launcher>,
-    combiner: Rc<Combiner>,
+    pub(crate) combiner: Rc<Combiner>,
     /// Closed by the next one.
     pub(crate) opened: RefCell<Weak<Panel>>,
     /// Counts the calls of [`Panels::open`]: only the last one may show its folder.
@@ -220,6 +221,22 @@ impl Panels {
         if self.is_suspended() {
             return Ok(());
         }
+        let mut missing = false;
+        let mut done = self.sync_folders(&mut missing).await;
+        // It needs no folder, and none of them waits for it.
+        if !self.is_suspended() {
+            match player::sync(self).await {
+                Ok(made) => missing |= !made,
+                Err(error) => done = Err(error),
+            }
+        }
+        if !self.is_suspended() {
+            self.look_later(missing, !self.widgets().is_empty() || player::shown().is_some());
+        }
+        done
+    }
+
+    async fn sync_folders(self: &Rc<Self>, missing: &mut bool) -> Result<()> {
         let place = self.place.clone();
         let wanted = ui::work(move || -> Result<Vec<_>> {
             std::fs::read_dir(&place.desktop)?; // otherwise no folder would be left, and all widgets closed
@@ -232,12 +249,11 @@ impl Panels {
             }
         }
         let mut done = Ok(());
-        let mut missing = false;
         for folder in wanted {
             match self.widget_of(&folder) {
                 Some(widget) => widget.update(false).await,
                 None => match self.make_widget(folder).await {
-                    Ok(made) => missing |= !made,
+                    Ok(made) => *missing |= !made,
                     Err(error) => done = Err(error), // the others come all the same
                 },
             }
@@ -245,7 +261,6 @@ impl Panels {
                 return Ok(());
             }
         }
-        self.look_later(missing, !self.widgets().is_empty());
         done
     }
 
@@ -294,6 +309,9 @@ impl Panels {
             }
             widget.update(true).await;
         }
+        if let Some(player) = player::shown().filter(|_| !self.is_suspended()) {
+            player.refresh().await;
+        }
         Ok(())
     }
 
@@ -301,6 +319,7 @@ impl Panels {
     /// Before Explorer is restarted, when a new one has come, and at the end.
     pub fn close_widgets(&self) {
         self.widgets().iter().for_each(|w| w.destroy()); // each takes itself off the list
+        _ = player::shown().map(|player| player.destroy());
         self.later.stop();
         self.tries.set(0);
     }
@@ -1456,7 +1475,7 @@ fn union(a: RECT, b: RECT) -> RECT {
 }
 
 /// The part of a picture of the desktop, which begins at `corner` of the screen; black outside of it.
-fn piece(desktop: &Picture, area: RECT, corner: POINT) -> Picture {
+pub(crate) fn piece(desktop: &Picture, area: RECT, corner: POINT) -> Picture {
     let mut piece = Picture::new((area.right - area.left) as usize, (area.bottom - area.top) as usize);
     let (left, top) = (area.left - corner.x, area.top - corner.y);
     let from = left.clamp(0, desktop.width as i32);
@@ -2097,7 +2116,7 @@ mod tests {
             assert!(widget.away().is_empty() && widget.guests.get() == 0);
             std::fs::write(a.join("a.txt"), "x").unwrap(); // from elsewhere: to the end
             t.panels.clone().sync_widgets().await?;
-            assert_eq!(names(&widget), "z.txt b.txt c.txt d.txt a.txt");
+            until("it has come to the end", || names(&widget) == "z.txt b.txt c.txt d.txt a.txt").await; // another look may have been under way
 
             // One of its own, in the widget and in the opened folder.
             t.panels.clone().open(a.clone(), HERE, false).await?;

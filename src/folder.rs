@@ -235,7 +235,7 @@ pub fn combine(place: &Place, gfx: &Gfx, files: &[PathBuf], move_in: impl Fn(&[&
 }
 
 /// Glass suits the wallpaper behind it. What is new gets that of `former`, so that it does not change once more after the next measurement.
-fn keep_look(place: &Place, new: &Path, former: &Path) {
+pub(crate) fn keep_look(place: &Place, new: &Path, former: &Path) {
     let mut backdrops = Backdrops::load(place);
     if backdrops.follow(new, former) {
         _ = backdrops.save(place);
@@ -331,7 +331,7 @@ pub fn take_out(place: &Place, item: &Path) -> Result<PathBuf> {
 }
 
 /// Its own on the desktop, or with a number if there is one of that name.
-fn free_name(place: &Place, item: &Path) -> PathBuf {
+pub(crate) fn free_name(place: &Place, item: &Path) -> PathBuf {
     let (stem, extension) = (item.file_stem().unwrap_or_default().to_string_lossy(), item.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default());
     let names = std::iter::once(format!("{stem}{extension}")).chain((2..).map(|n| format!("{stem} ({n}){extension}")));
     names.map(|name| place.desktop.join(name)).find(|path| path.symlink_metadata().is_err()).expect("numbers do not end")

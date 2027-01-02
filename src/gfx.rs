@@ -15,7 +15,7 @@ use windows::{
             Imaging::*,
         },
         System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, STREAM_SEEK_END, STREAM_SEEK_SET, StructuredStorage::CreateStreamOnHGlobal},
-        UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow},
+        UI::{Shell::SHCreateMemStream, WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow}},
     },
     core::*,
 };
@@ -295,15 +295,25 @@ impl Gfx {
 
     /// Reads any picture file Windows knows, .ico files included: `choose` gets the width and height of every frame.
     pub fn load(&self, path: &Path, choose: impl FnOnce(&[(u32, u32)]) -> usize) -> Result<Image> {
+        let decoder = unsafe { self.wic.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)? };
+        self.read(&decoder, |sizes| Ok(choose(sizes)))
+    }
+
+    /// The same for a file in memory from a stranger. Not if it is larger than 4096 pixels.
+    pub fn decode(&self, file: &[u8]) -> Result<Image> {
+        let decoder = unsafe { self.wic.CreateDecoderFromStream(&SHCreateMemStream(Some(file)).ok_or(Error::empty())?, ptr::null(), WICDecodeMetadataCacheOnDemand)? };
+        self.read(&decoder, |sizes| if sizes.first().is_some_and(|s| (1..=4096).contains(&s.0) && (1..=4096).contains(&s.1)) { Ok(0) } else { Err(Error::empty()) })
+    }
+
+    fn read(&self, decoder: &IWICBitmapDecoder, choose: impl FnOnce(&[(u32, u32)]) -> Result<usize>) -> Result<Image> {
         unsafe {
-            let decoder = self.wic.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
             let size = |source: &IWICBitmapSource| -> Result<(u32, u32)> {
                 let (mut width, mut height) = (0, 0);
                 source.GetSize(&mut width, &mut height)?;
                 Ok((width, height))
             };
             let sizes = (0..decoder.GetFrameCount()?).map(|i| size(&decoder.GetFrame(i)?.cast()?)).collect::<Result<Vec<_>>>()?;
-            let frame = decoder.GetFrame(choose(&sizes) as u32)?;
+            let frame = decoder.GetFrame(choose(&sizes)? as u32)?;
             let source = WICConvertBitmapSource(&GUID_WICPixelFormat32bppBGRA, &frame)?;
             let (width, height) = size(&source)?;
             let mut pixels = vec![0; (width * height * 4) as usize];
@@ -568,8 +578,13 @@ impl Dib {
 
     /// Shows the picture as the contents of a layered window, at a place on the screen.
     pub fn show(&self, window: HWND, x: i32, y: i32, opacity: f32) -> Result<()> {
+        self.show_part(window, x, y, self.width as i32, opacity)
+    }
+
+    /// Only so much of it from the left.
+    pub fn show_part(&self, window: HWND, x: i32, y: i32, width: i32, opacity: f32) -> Result<()> {
         let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: (opacity.clamp(0.0, 1.0) * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
-        let size = SIZE { cx: self.width as i32, cy: self.height as i32 };
+        let size = SIZE { cx: width.min(self.width as i32), cy: self.height as i32 };
         unsafe { UpdateLayeredWindow(window, None, Some(&POINT { x, y }), Some(&size), Some(self.dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA) }
     }
 }

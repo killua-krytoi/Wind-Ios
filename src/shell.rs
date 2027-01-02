@@ -276,6 +276,13 @@ impl Desktop {
         self.picture(&Pidl::of(path)?.child()?)
     }
 
+    /// The same for one on the desktop of all users.
+    pub fn shared_icon(&self, path: &Path) -> Result<RECT> {
+        let layout = self.layout()?;
+        let item = layout.items.iter().find(|item| item.path.eq_ignore_ascii_case(&path.to_string_lossy())).ok_or(Error::empty())?;
+        self.picture(&item.id)
+    }
+
     pub fn picture(&self, id: &Pidl) -> Result<RECT> {
         let at = unsafe { self.folder.GetItemPosition(id.as_ptr())? };
         let (corner, size) = (self.corner()?, self.icon_size()?);
@@ -498,7 +505,6 @@ impl Link {
         unsafe { self.0.SetIDList(Pidl::parse(target)?.as_ptr()) }
     }
 
-    #[cfg(test)]
     pub fn arguments(&self) -> Result<String> {
         let mut arguments = [0; 2048];
         unsafe { self.0.GetArguments(&mut arguments)? };

@@ -18,6 +18,12 @@ A folder can stay open on the desktop. With large icons it lines up with their g
 
 ![A widget grows while an app is held over it, takes it in, and is rearranged](docs/widgets.gif)
 
+### Now Playing
+
+A widget with the song from Spotify, a browser or any other player that works with the media keys of Windows. The glass takes on the colors of the cover (you can turn that off), bars dance while music plays, and long titles run. Pause, skip, or drag the line to seek. Drag its right edge, or right-click it, to make it as wide as a folder with three, four or five columns. Turn it on in the settings.
+
+![The Now Playing widget changes songs, pauses, seeks, and is dragged to three widths](docs/player.gif)
+
 ### Smooth dragging
 
 An icon lifts, follows the mouse and lands softly in its cell. A live wallpaper keeps moving underneath. A folder with one app left turns into that app, and an empty one disappears. Widgets, and new folders that never held two things, stay.
@@ -40,11 +46,11 @@ Rounded tiles without borders and shortcut arrows: default, dark, Liquid Glass o
 
 The layout is remembered for every screen resolution. It comes back after games that change the resolution, and the former one returns when you turn this off.
 
-<sub>The animations are drawn by the program's own code, on a sample wallpaper and with made-up apps.</sub>
+<sub>The animations are drawn by the program's own code, on a sample wallpaper and with made-up apps and songs.</sub>
 
 ## About
 
-One file of about two megabytes, written in Rust. It needs no .NET or other libraries, and uses no CPU while idle.
+One file of about two megabytes, written in Rust. It needs no .NET or other libraries, and uses no CPU while idle. While music plays, the Now Playing widget is drawn only when you can see it.
 
 > [!NOTE]
 > Tested on one Windows 11 26H2 PC with a single monitor at 100 % scaling. Several monitors and higher scaling are hardly tested.
@@ -83,6 +89,7 @@ This file is the setup file, too. Build from the project folder: the settings in
 | The program, its settings, tiles and layouts | `%LOCALAPPDATA%\Programs\IosFolders` | on install and while running |
 | The icon inside `.lnk` shortcuts; the former one is kept | desktop | iOS icons |
 | `.url` shortcuts are replaced by `.lnk` files with the same link, because Explorer sometimes shows a small framed icon for `.url`. The original is kept and restored | desktop | iOS icons |
+| New shortcuts that installers put on the desktop of all users move to your own, if Windows lets you delete them there. Other users of the PC no longer see them | desktop | iOS icons |
 | Icons of the recycle bin and of the file types on the desktop | `HKCU` | iOS icons |
 | `desktop.ini` in ordinary folders | desktop | iOS icons |
 | Pictures of the shortcut arrow and the administrator shield, for all users. The administrator prompt itself stays | `HKLM\…\Explorer\Shell Icons` | iOS icons, with administrator rights |
@@ -94,11 +101,13 @@ It makes no network connections and collects no data.
 ## Known limits
 
 - The icon of a file such as `.zip` is set for the whole file type, so it also changes in Explorer windows.
-- When you uninstall a game, Steam may leave its `.lnk` shortcut behind.
+- When you uninstall a program, its shortcut may stay behind: those of Steam games, and those that came from the desktop of all users.
 - Dropping any file or plain folder onto another icon makes an iOS folder. To open a file with a program instead, as Windows does, hold Ctrl while you drop it.
 - Dragging looks as usual in Windows if large icons are off, if Windows animations are off, or with more than 16 icons at once.
 - Windows moves shortcuts of all users into a folder only with administrator rights, and asks for them itself.
-- A live wallpaper stands still under an open folder.
+- Explorer sometimes gets stuck with small pictures, and all icons look blurry. Settings → “Fix blurry icons” restarts it.
+- A live wallpaper stands still under an open folder and under widgets.
+- The bars of the Now Playing widget move by themselves, not with the sound.
 
 ## How it works
 
@@ -112,6 +121,7 @@ Everything is in `src`. `build.rs` adds the icon and the manifest to the program
 | `install.rs` | installing and uninstalling, registry |
 | `folder.rs` | an iOS folder on disk: its icon, order and settings in `desktop.ini` |
 | `panel.rs`, `contents.rs`, `frames.rs`, `menu.rs`, `widget.rs` | open folders and widgets: window, layout, drawing, menu, files |
+| `media.rs`, `scene.rs`, `player.rs` | the Now Playing widget: what Windows says is playing, drawing and motion, window |
 | `tile.rs`, `sign.rs`, `style.rs`, `ico.rs` | drawing tiles, analysing the source icon, styles, `.ico` files |
 | `tiles.rs`, `store.rs` | putting tiles on shortcuts, refreshing and restoring them |
 | `backdrop.rs` | how bright the wallpaper is under each icon |

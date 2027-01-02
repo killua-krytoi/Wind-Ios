@@ -243,6 +243,9 @@ impl App {
 
         let remote = ui::remote();
         let watcher = Watcher::new(&app.place.desktop, move |names| remote.post(move || with_app(|app| app.desktop_changed(&names))));
+        // Installers put their shortcuts there. The names mean nothing on the other desktop, but that one of them is new says enough.
+        let remote = ui::remote();
+        let _shared_watcher = Watcher::new(&app.place.public_desktop, move |names| remote.post(move || with_app(|app| app.desktop_changed(&names))));
         app.desktop_changed(&[]);
         app.handle(&message);
         ui::spawn(quietly(app.clone().finish_turning_off()));
@@ -364,6 +367,12 @@ impl App {
             self.update_folders(vec![]).await?;
         }
         Ok(done)
+    }
+
+    /// Explorer sometimes draws all icons from small pictures, and nothing but a new one with an empty cache gets it out of that (SPEC 32).
+    pub async fn sharpen(self: Rc<Self>) -> Result<Outcome> {
+        let Some(_switching) = self.begin_switching() else { return Ok(Outcome::Busy) };
+        self.without_widgets(async { self.restart_desktop().await.map(|_| Outcome::Done) }).await
     }
 
     /// `ApplyStyle` of SPEC 6.5.
